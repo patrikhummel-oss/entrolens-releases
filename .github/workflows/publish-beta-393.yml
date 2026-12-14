@@ -1,0 +1,25 @@
+name: Publish verified friend beta
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-beta-393.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and verify exact approved installer
+        env:
+          ARCHIVE_URL: 'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-9bb4-8210-b36c-5d2976d58d16/raw?se=2026-12-14T01%3A42%3A15Z&sp=r&sv=2026-06-06&sr=b&scid=b3bcc71c-04df-5873-ab8b-499d90d8698e&skoid=5bfb38a5-43fb-4c63-80a1-6ae1e97e2e16&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-13T04%3A45%3A16Z&ske=2026-12-14T04%3A45%3A16Z&sks=b&skv=2026-06-06&sig=WqLo9a4RjTz9gZkgz7Bt7jW9s1x8JhYfc2DXDlcAhxY%3D'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 120 "$ARCHIVE_URL" -o beta.zip
+          echo 'e5c355b0cab1af8e9b78083d6fc56e28bfbc808fd3da06b2948da8190e44f8ad  beta.zip' | sha256sum -c -
+          unzip -p beta.zip EntroTitan_Beta_3.9.3_Setup.exe > EntroTitan_Beta_3.9.3_Setup.exe
+          echo '2e3818e21f241821b956eee955b70bde63ed343c4f77861eb452e250cbd460cd  EntroTitan_Beta_3.9.3_Setup.exe' | tee SHA256.txt | sha256sum -c -
+      - name: Publish public prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v3.9.3-beta EntroTitan_Beta_3.9.3_Setup.exe SHA256.txt --repo "$GITHUB_REPOSITORY" --prerelease --title "EntroTitan Beta 3.9.3" --notes "Windows x64 test edition. Includes 237 historical market observations; blank avatar profile. No DEV updater or central synchronization. Unsigned installer; OCR may require Tesseract. SHA256 supplied."
