@@ -1,0 +1,33 @@
+name: Build standalone OCR runtime
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ocr-runtime.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Package OCR runtime only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          choco install tesseract -y --no-progress
+          if ($LASTEXITCODE) { throw 'Tesseract install failed' }
+          $ocr=Join-Path $env:ProgramFiles 'Tesseract-OCR'
+          if (-not (Test-Path "$ocr/tessdata/eng.traineddata")) { throw 'Missing model' }
+          & "$ocr/tesseract.exe" --version
+          if ($LASTEXITCODE) { throw 'Engine failed' }
+          Compress-Archive -Path "$ocr/*" -DestinationPath 'EntroTitan_OCR_Windows_x64.zip'
+          Expand-Archive 'EntroTitan_OCR_Windows_x64.zip' -DestinationPath verified
+          & ./verified/tesseract.exe --list-langs --tessdata-dir ./verified/tessdata
+          if ($LASTEXITCODE) { throw 'Packaged engine failed' }
+          (Get-FileHash 'EntroTitan_OCR_Windows_x64.zip' -Algorithm SHA256).Hash.ToLower() | Set-Content SHA256-OCR.txt
+      - name: Publish runtime only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create ocr-runtime-1 EntroTitan_OCR_Windows_x64.zip SHA256-OCR.txt --repo "$env:GITHUB_REPOSITORY" --prerelease --title "EntroTitan OCR runtime 1" --notes "Tesseract Windows runtime and language data only. No avatar or application data."
+          if ($LASTEXITCODE) { throw 'Publication failed' }
