@@ -1,0 +1,26 @@
+name: Publish tested beta 3.9.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-beta-395.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch verified Windows build
+        env:
+          ARCHIVE_URL: 'https://sdmntprnortheu.oaiusercontent.com/files/00000000-efe4-81f4-a4d9-2d8b87ce53a7/raw?se=2026-12-14T20%3A45%3A40Z&sp=r&sv=2026-06-06&sr=b&scid=1485aad9-e1c5-5137-a681-c8a0f645d924&skoid=5bfb38a5-43fb-4c63-80a1-6ae1e97e2e16&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-14T06%3A13%3A15Z&ske=2026-12-15T06%3A13%3A15Z&sks=b&skv=2026-06-06&sig=6usz4a1PLwTn5HOZZ8qTXEFa79ZCDTs3Le8MUdCeoHg%3D'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 240 "$ARCHIVE_URL" -o beta.zip
+          echo '5f4fc1a0ee1a525d2bf00ed14773d9b2f757a7cd01e4d845415af47fc504f4b5  beta.zip' | sha256sum -c -
+          unzip -j beta.zip EntroTitan_Beta_3.9.5_Setup.exe EntroTitan_Beta_3.9.5_Windows.zip SHA256.txt
+          sha256sum -c SHA256.txt
+          unzip -p EntroTitan_Beta_3.9.5_Windows.zip EntroTitan_Beta_3.9.5_Setup.exe | cmp - EntroTitan_Beta_3.9.5_Setup.exe
+      - name: Publish beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v3.9.5-beta EntroTitan_Beta_3.9.5_Setup.exe EntroTitan_Beta_3.9.5_Windows.zip SHA256.txt --repo "$GITHUB_REPOSITORY" --prerelease --title "EntroTitan Beta 3.9.5" --notes "Windows x64. Includes OCR engine, Pillow, pytesseract and English language model. Separate beta updater. Existing local beta data retained. Unsigned installer. Automated installation and synthetic OCR tests passed on Windows Server; live F8 and update transition not yet verified."
