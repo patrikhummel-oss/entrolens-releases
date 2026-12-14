@@ -1,0 +1,41 @@
+name: Verify public beta installer and publish ZIP alternative
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-beta-download.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Download exact public installer and validate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $name='EntroTitan_Beta_3.9.3_Setup.exe'
+          Invoke-WebRequest -Uri "https://github.com/patrikhummel-oss/entrolens-releases/releases/download/v3.9.3-beta/$name" -OutFile $name
+          if ((Get-FileHash $name -Algorithm SHA256).Hash.ToLower() -ne '2e3818e21f241821b956eee955b70bde63ed343c4f77861eb452e250cbd460cd') { throw 'Download hash mismatch' }
+          $b=[IO.File]::ReadAllBytes((Resolve-Path $name))
+          if ($b[0] -ne 77 -or $b[1] -ne 90) { throw 'Not an executable' }
+          $offset=[BitConverter]::ToInt32($b,60)
+          if ([BitConverter]::ToUInt32($b,$offset) -ne 0x4550) { throw 'Invalid PE header' }
+          $target=Join-Path $env:LOCALAPPDATA 'Programs\EntroTitanBeta'
+          $p=Start-Process -FilePath (Resolve-Path $name) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Installation timed out' }
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          $app=Join-Path $target 'EntroTitan.exe'
+          if (-not (Test-Path $app)) { throw 'Installed executable missing' }
+          $p=Start-Process -FilePath $app -ArgumentList '--self-test' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'Installed application timed out' }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$env:LOCALAPPDATA/EntroTitanBeta/self-test.ok")) { throw 'Installed application self-test failed' }
+          Compress-Archive -LiteralPath $name -DestinationPath 'EntroTitan_Beta_3.9.3_Windows.zip'
+          (Get-FileHash 'EntroTitan_Beta_3.9.3_Windows.zip' -Algorithm SHA256).Hash.ToLower()+'  EntroTitan_Beta_3.9.3_Windows.zip' | Set-Content 'SHA256-ZIP.txt'
+      - name: Publish tested alternate download
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v3.9.3-beta EntroTitan_Beta_3.9.3_Windows.zip SHA256-ZIP.txt --repo "$env:GITHUB_REPOSITORY" --clobber
+          if ($LASTEXITCODE) { throw 'Upload failed' }
